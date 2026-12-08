@@ -1,0 +1,47 @@
+name: mezun-takip
+services:
+  web:
+    image: node:22-alpine
+    user: "1000:1000"
+    working_dir: /app
+    command: node server.js
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    volumes:
+      - /srv/data/apps/mezun-takip/app:/app:ro
+      - /srv/data/apps/mezun-takip/cache:/app/.next/cache
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --url http://web:3000
+    env_file: tunnel.env
+    depends_on:
+      web:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.200.1.0/28
